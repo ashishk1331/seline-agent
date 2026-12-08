@@ -14,9 +14,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ashishk1331/seline-agent/internal/logging"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/lipgloss/table"
-	"github.com/ashishk1331/seline-agent/internal/logging"
 )
 
 // allowlistPattern validates the comma-separated @username allowlist.
@@ -30,6 +30,7 @@ var providerURLs = map[string]string{
 	"SARVAM":     "https://api.sarvam.ai/v1/chat/completions",
 	"NVIDIA":     "https://integrate.api.nvidia.com/v1/chat/completions",
 	"CEREBRAS":   "https://api.cerebras.ai/v1/chat/completions",
+	"AGNES":      "https://apihub.agnes-ai.com/v1/chat/completions",
 }
 
 // Config holds all resolved settings.
@@ -59,6 +60,7 @@ type Config struct {
 
 	// Paths
 	WorkspaceDir string
+	DatabasePath string
 
 	// Environment / runtime details
 	Date      string
@@ -128,6 +130,7 @@ func Load() (*Config, error) {
 		}
 	}
 	c.WorkspaceDir = filepath.Join(base, ".workspace")
+	c.DatabasePath = filepath.Join(base, ".workspace", "agent.db")
 
 	// Environment / runtime details
 	now := time.Now()

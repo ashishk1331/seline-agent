@@ -10,7 +10,7 @@ package types
 // sessions written by the Python implementation.
 type Message struct {
 	Role       string     `json:"role"`
-	Content    any        `json:"content,omitempty"` // string, []ContentPart, or nil
+	Content    string     `json:"content,omitempty"` // string, []ContentPart, or nil
 	ToolCalls  []ToolCall `json:"tool_calls,omitempty"`
 	ToolCallID string     `json:"tool_call_id,omitempty"`
 	Name       string     `json:"name,omitempty"`

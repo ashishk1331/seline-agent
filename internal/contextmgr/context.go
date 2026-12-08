@@ -8,7 +8,9 @@ import (
 	"sync"
 
 	"github.com/ashishk1331/seline-agent/internal/config"
+	"github.com/ashishk1331/seline-agent/internal/database"
 	"github.com/ashishk1331/seline-agent/internal/logging"
+	"github.com/ashishk1331/seline-agent/internal/models"
 	"github.com/ashishk1331/seline-agent/internal/prompts"
 	"github.com/ashishk1331/seline-agent/internal/provider"
 	"github.com/ashishk1331/seline-agent/internal/types"
@@ -24,6 +26,7 @@ type ContextManager struct {
 	cfg      *config.Config
 	prompts  *prompts.PromptBase
 	resolver *provider.LLMResolver
+	repos    *database.Repositories
 
 	mu                sync.Mutex
 	context           []types.Message
@@ -33,10 +36,14 @@ type ContextManager struct {
 }
 
 // New constructs a ContextManager, loading any persisted session.
-func New(cfg *config.Config, p *prompts.PromptBase, resolver *provider.LLMResolver) (*ContextManager, error) {
+func New(cfg *config.Config, p *prompts.PromptBase, resolver *provider.LLMResolver, repos *database.Repositories) (*ContextManager, error) {
 	session, err := NewSession(cfg, "")
 	if err != nil {
 		return nil, err
+	}
+
+	if err := repos.Sessions.Ensure(context.Background(), *models.NewSession(session.SessionID)); err != nil {
+		return nil, fmt.Errorf("ensuring session row: %w", err)
 	}
 
 	loaded, err := session.loadMessagesFromSession()
@@ -49,6 +56,7 @@ func New(cfg *config.Config, p *prompts.PromptBase, resolver *provider.LLMResolv
 		cfg:      cfg,
 		prompts:  p,
 		resolver: resolver,
+		repos:    repos,
 		context: append(
 			[]types.Message{{Role: "system", Content: p.GetSystemPrompt()}},
 			loaded...,
@@ -76,6 +84,18 @@ func (c *ContextManager) Append(ctx context.Context, msg types.Message, usage *t
 	c.context = append(c.context, msg)
 	if err := c.appendMessageToSession(msg); err != nil {
 		logging.Log.Error("failed to persist message", "err", err)
+	}
+
+	// User and tool messages carry no usage; record zero tokens for them.
+	var tokenIn, tokenOut, tokenTotal int
+	if usage != nil {
+		tokenIn, tokenOut, tokenTotal = usage.PromptTokens, usage.CompletionTokens, usage.TotalTokens
+	}
+	if err := c.repos.Messages.Insert(ctx, *models.NewMessage(
+		c.SessionID, msg.Role, msg.Content, msg.Name, msg.ToolCallID,
+		tokenIn, tokenOut, tokenTotal,
+	)); err != nil {
+		logging.Log.Error("failed to insert message into database", "err", err)
 	}
 
 	if usage != nil {

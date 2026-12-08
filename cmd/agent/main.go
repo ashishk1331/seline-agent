@@ -9,9 +9,11 @@ import (
 	"syscall"
 
 	"github.com/joho/godotenv"
+	_ "turso.tech/database/tursogo"
 
 	"github.com/ashishk1331/seline-agent/internal/config"
 	"github.com/ashishk1331/seline-agent/internal/contextmgr"
+	"github.com/ashishk1331/seline-agent/internal/database"
 	"github.com/ashishk1331/seline-agent/internal/gateway"
 	"github.com/ashishk1331/seline-agent/internal/llm"
 	"github.com/ashishk1331/seline-agent/internal/logging"
@@ -37,7 +39,15 @@ func main() {
 	registry := tools.NewRegistry(cfg, status)
 	resolver := provider.NewResolver(cfg, registry.Payload())
 
-	ctxmgr, err := contextmgr.New(cfg, prompt, resolver)
+	db, err := database.Open(cfg.DatabasePath)
+	if err != nil {
+		logging.Log.Fatal("failed to initialize database", "err", err)
+	}
+	defer db.Close()
+
+	repos := database.InitRepositories(db)
+
+	ctxmgr, err := contextmgr.New(cfg, prompt, resolver, repos)
 	if err != nil {
 		logging.Log.Fatal("failed to initialize context manager", "err", err)
 	}
@@ -45,7 +55,6 @@ func main() {
 	agent := llm.NewAgent(ctxmgr, resolver, registry, cfg)
 	gw := gateway.New(cfg, agent, ctxmgr, status, resolver)
 
-	// Cancel the root context on SIGINT/SIGTERM for graceful shutdown.
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
