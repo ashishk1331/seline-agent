@@ -45,7 +45,7 @@ func NewClient(cfg *config.Config, toolsPayload []map[string]any) *Client {
 	}
 	return &Client{
 		cfg:    cfg,
-		url:    cfg.AIGatewayURL,
+		url:    cfg.GatewayChatURL(),
 		token:  cfg.AIGatewayToken,
 		tools:  toolsPayload,
 		client: &http.Client{Transport: transport},

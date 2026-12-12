@@ -21,8 +21,6 @@ A personal AI agent that lives in your Telegram. Seline is context-aware, tool-c
 - Docker (optional, for containerized deployment)
 - A Telegram bot token from [@BotFather](https://t.me/BotFather)
 - A running Seline AI gateway and a per-user gateway token (`AI_GATEWAY_URL` + `AI_GATEWAY_TOKEN`, minted by seline-server)
-- A TinyFish API key for web search/fetch
-
 ---
 
 ## Setup
@@ -107,7 +105,7 @@ seline-agent/
 ├── internal/
 │   ├── config/             # environment config + validation
 │   ├── logging/            # charmbracelet/log setup
-│   ├── constants/          # TinyFish headers, thinking phrases
+│   ├── constants/          # thinking phrases
 │   ├── prompts/            # system/compaction prompts (go:embed *.md)
 │   ├── types/              # shared Message / Usage / CompletionResponse
 │   ├── tools/              # tool registry + web/file/shell tools
@@ -138,16 +136,13 @@ seline-agent/
 
 | Variable | Description | Default |
 |---|---|---|
-| `AI_GATEWAY_URL` | AI gateway chat-completions endpoint | required |
+| `AI_GATEWAY_URL` | AI gateway base URL or chat-completions endpoint | required |
 | `AI_GATEWAY_TOKEN` | Per-user gateway token (bearer) | required |
-| `TINYFISH_API_KEY` | TinyFish API key (web search/fetch) | required |
 | `TELEGRAM_BOT_TOKEN` | Bot token from BotFather | required |
 | `TELEGRAM_ALLOWLIST` | Comma-separated `@usernames` allowed to use the bot | required |
 | `MAX_TOKENS` | Max completion tokens | `1000` |
 | `MAX_CONTEXT_TOKENS` | Context window size | `131000` |
 | `TEMPERATURE` | Model temperature | `0.7` |
-| `TINYFISH_SEARCH_URL` | TinyFish search endpoint | `https://api.search.tinyfish.ai` |
-| `TINYFISH_FETCH_URL` | TinyFish fetch endpoint | `https://api.fetch.tinyfish.ai` |
 | `COMPACTION_THRESHOLD` | Context fraction before compaction triggers | `0.9` |
 | `COMPACTION_RECENT_N` | Recent messages kept after compaction | `5` |
 | `MAX_TOOL_CALLS` | Max tool-call recursion depth per turn | `5` |

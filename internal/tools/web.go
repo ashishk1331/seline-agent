@@ -7,11 +7,9 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"strings"
 	"time"
 
-	"github.com/ashishk1331/seline-agent/internal/constants"
 	"github.com/ashishk1331/seline-agent/internal/logging"
 )
 
@@ -60,11 +58,10 @@ func (r *Registry) registerWeb() {
 
 func (r *Registry) webSearch(ctx context.Context, args map[string]any) (string, error) {
 	query := argString(args, "query")
-	q := url.Values{}
-	q.Set("query", query)
-	endpoint := fmt.Sprintf("%s?%s", r.cfg.TinyfishSearchURL, q.Encode())
+	payload, _ := json.Marshal(map[string]string{"query": query})
+	endpoint := r.cfg.GatewayBaseURL() + "/api/v1/web/search"
 
-	body, status, err := r.doRequest(ctx, http.MethodGet, endpoint, nil)
+	body, status, err := r.doRequest(ctx, http.MethodPost, endpoint, payload)
 	if err != nil || status != http.StatusOK {
 		logging.Log.Error("web_search failed", "status", status, "err", err, "body", string(body))
 		return fmt.Sprintf("Failed to search for %s", query), nil
@@ -96,7 +93,9 @@ func (r *Registry) webFetch(ctx context.Context, args map[string]any) (string, e
 		"format": "markdown",
 	})
 
-	body, status, err := r.doRequest(ctx, http.MethodPost, r.cfg.TinyfishFetchURL, payload)
+	endpoint := r.cfg.GatewayBaseURL() + "/api/v1/web/fetch"
+
+	body, status, err := r.doRequest(ctx, http.MethodPost, endpoint, payload)
 	if err != nil || status != http.StatusOK {
 		logging.Log.Error("web_fetch failed", "status", status, "err", err, "body", string(body))
 		return fmt.Sprintf("Failed to fetch %s", target), nil
@@ -126,9 +125,8 @@ func (r *Registry) doRequest(ctx context.Context, method, endpoint string, body 
 	if err != nil {
 		return nil, 0, err
 	}
-	for k, v := range constants.TinyFishHeaders(r.cfg) {
-		req.Header.Set(k, v)
-	}
+	req.Header.Set("Authorization", "Bearer "+r.cfg.AIGatewayToken)
+	req.Header.Set("Content-Type", "application/json")
 
 	resp, err := webClient.Do(req)
 	if err != nil {

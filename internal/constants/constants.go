@@ -1,14 +1,5 @@
 package constants
 
-import "github.com/ashishk1331/seline-agent/internal/config"
-
-func TinyFishHeaders(cfg *config.Config) map[string]string {
-	return map[string]string{
-		"X-API-Key":    cfg.TinyfishAPIKey,
-		"Content-Type": "application/json",
-	}
-}
-
 var ThinkingPhrases = []string{
 	"soch rahi hoon...",
 	"ek second...",

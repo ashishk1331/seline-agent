@@ -24,7 +24,6 @@ const DefaultRouterWSURL = "wss://seline-server:9091/ws/agent"
 type Config struct {
 	AIGatewayURL             string
 	AIGatewayToken           string
-	TinyfishAPIKey           string
 	TelegramBotToken         string
 	TelegramAllowlist        string
 	TelegramAllowlistCleaned []string
@@ -32,8 +31,6 @@ type Config struct {
 	MaxTokens               int
 	MaxContextTokens        int
 	Temperature             float64
-	TinyfishSearchURL       string
-	TinyfishFetchURL        string
 	CompactionThreshold     float64
 	CompactionRecentN       int
 	MaxToolCalls            int
@@ -61,10 +58,6 @@ func Load() (*Config, error) {
 	c := &Config{}
 
 	var err error
-	if c.TinyfishAPIKey, err = required("TINYFISH_API_KEY", ""); err != nil {
-		return nil, err
-	}
-
 	c.RouterWSURL = os.Getenv("ROUTER_WS_URL")
 	c.RouterWSCertFile = os.Getenv("ROUTER_WS_CERT_FILE")
 	c.RouterWSKeyFile = os.Getenv("ROUTER_WS_KEY_FILE")
@@ -108,8 +101,6 @@ func Load() (*Config, error) {
 	c.MaxTokens = getenvInt("MAX_TOKENS", 1000)
 	c.MaxContextTokens = getenvInt("MAX_CONTEXT_TOKENS", 131000)
 	c.Temperature = getenvFloat("TEMPERATURE", 0.7)
-	c.TinyfishSearchURL = getenvOr("TINYFISH_SEARCH_URL", "https://api.search.tinyfish.ai")
-	c.TinyfishFetchURL = getenvOr("TINYFISH_FETCH_URL", "https://api.fetch.tinyfish.ai")
 	c.CompactionThreshold = getenvFloat("COMPACTION_THRESHOLD", 0.9)
 	c.CompactionRecentN = getenvInt("COMPACTION_RECENT_N", 5)
 	c.MaxToolCalls = getenvInt("MAX_TOOL_CALLS", 5)
@@ -136,6 +127,22 @@ func Load() (*Config, error) {
 	c.Locale = detectLocale()
 
 	return c, nil
+}
+
+func (c *Config) GatewayBaseURL() string {
+	url := strings.TrimRight(strings.TrimSpace(c.AIGatewayURL), "/")
+	url = strings.TrimSuffix(url, "/api/v1/chat/completions")
+
+	return strings.TrimRight(url, "/")
+}
+
+func (c *Config) GatewayChatURL() string {
+	url := strings.TrimRight(strings.TrimSpace(c.AIGatewayURL), "/")
+	if strings.HasSuffix(url, "/api/v1/chat/completions") {
+		return url
+	}
+
+	return url + "/api/v1/chat/completions"
 }
 
 func (c *Config) Print() {
@@ -183,13 +190,6 @@ func sanitizeAllowlist(allowlist string) ([]string, error) {
 		)
 	}
 	return strings.Split(cleaned, ","), nil
-}
-
-func getenvOr(key, def string) string {
-	if v := os.Getenv(key); v != "" {
-		return v
-	}
-	return def
 }
 
 func getenvInt(key string, def int) int {
