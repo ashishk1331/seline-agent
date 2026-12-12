@@ -8,9 +8,6 @@ import (
 	"net/http"
 )
 
-// sendRichMessage posts to Telegram's custom sendRichMessage endpoint with a
-// markdown payload. Port of messages.py. Returns (nil, nil) on a non-200 so the
-// caller can fall back to a standard sendMessage.
 func (g *Gateway) sendRichMessage(ctx context.Context, chatID int64, markdown string, replyTo int) (map[string]any, error) {
 	payload := map[string]any{
 		"chat_id": chatID,

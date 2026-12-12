@@ -11,12 +11,8 @@ import (
 	"github.com/ashishk1331/seline-agent/internal/config"
 )
 
-// ProcessFunc handles a coalesced batch of user text.
 type ProcessFunc func(ctx context.Context, update *models.Update, text string)
 
-// Debouncer coalesces rapid consecutive messages into a single agent run. Each
-// new message cancels the pending dispatch and extends the delay. Port of
-// debounce.py. It is global (not keyed per chat), matching the Python design.
 type Debouncer struct {
 	delay    time.Duration
 	jitter   time.Duration
@@ -29,8 +25,6 @@ type Debouncer struct {
 	cancel  context.CancelFunc
 }
 
-// NewDebouncer constructs a Debouncer. parent is the base context; dispatched
-// tasks are cancelled when it is cancelled (graceful shutdown).
 func NewDebouncer(cfg *config.Config, parent context.Context) *Debouncer {
 	secs := func(f float64) time.Duration { return time.Duration(f * float64(time.Second)) }
 	return &Debouncer{
@@ -41,7 +35,6 @@ func NewDebouncer(cfg *config.Config, parent context.Context) *Debouncer {
 	}
 }
 
-// Add registers a message and (re)schedules dispatch.
 func (d *Debouncer) Add(update *models.Update, processor ProcessFunc) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -77,8 +70,6 @@ func (d *Debouncer) dispatch(ctx context.Context, update *models.Update, process
 	case <-time.After(d.calculateDelay()):
 	}
 
-	// Snapshot and reset the accumulated texts before processing so messages
-	// arriving during the run are not lost.
 	d.mu.Lock()
 	combined := strings.Join(d.texts, "\n")
 	d.texts = nil

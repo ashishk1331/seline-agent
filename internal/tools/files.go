@@ -6,12 +6,11 @@ import (
 	"os"
 )
 
-// registerFiles registers read_file and write_file.
 func (r *Registry) registerFiles() {
 	r.Register(Tool{
-		Name:        "read_file",
-		Description: "Read the contents of a file.",
-		Params:      []Param{{Name: "path", Type: "string", Description: "The path to the file."}},
+		Name:          "read_file",
+		Description:   "Read the contents of a file.",
+		Params:        []Param{{Name: "path", Type: "string", Description: "The path to the file."}},
 		StatusMessage: "Reading $path",
 		Handler:       readFile,
 	})

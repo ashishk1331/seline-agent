@@ -9,10 +9,8 @@ import (
 	"github.com/ashishk1331/seline-agent/internal/logging"
 )
 
-// commandTimeout matches the Python subprocess timeout of 30s.
 const commandTimeout = 30 * time.Second
 
-// registerShell registers run_command.
 func (r *Registry) registerShell() {
 	r.Register(Tool{
 		Name:          "run_command",

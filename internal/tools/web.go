@@ -15,10 +15,8 @@ import (
 	"github.com/ashishk1331/seline-agent/internal/logging"
 )
 
-// webClient is the shared HTTP client for TinyFish requests.
 var webClient = &http.Client{Timeout: 60 * time.Second}
 
-// searchResult is one TinyFish search hit.
 type searchResult struct {
 	Title    string `json:"title"`
 	URL      string `json:"url"`
@@ -40,7 +38,6 @@ type fetchResponse struct {
 	Results []fetchResult `json:"results"`
 }
 
-// registerWeb registers web_search and web_fetch.
 func (r *Registry) registerWeb() {
 	r.Register(Tool{
 		Name:          "web_search",
@@ -120,8 +117,6 @@ func (r *Registry) webFetch(ctx context.Context, args map[string]any) (string, e
 	return res.Text, nil
 }
 
-// doRequest performs an HTTP request with the TinyFish headers and returns the
-// body, status code and any transport error.
 func (r *Registry) doRequest(ctx context.Context, method, endpoint string, body []byte) ([]byte, int, error) {
 	var reader io.Reader
 	if body != nil {
