@@ -9,7 +9,6 @@ import (
 	"github.com/ashishk1331/seline-agent/internal/config"
 	"github.com/ashishk1331/seline-agent/internal/contextmgr"
 	"github.com/ashishk1331/seline-agent/internal/database"
-	"github.com/ashishk1331/seline-agent/internal/gateway"
 	"github.com/ashishk1331/seline-agent/internal/llm"
 	"github.com/ashishk1331/seline-agent/internal/logging"
 	"github.com/ashishk1331/seline-agent/internal/prompts"
@@ -30,8 +29,7 @@ func main() {
 	cfg.Print()
 
 	prompt := prompts.New(cfg)
-	status := gateway.NewStatus()
-	registry := tools.NewRegistry(cfg, status)
+	registry := tools.NewRegistry(cfg)
 	chatClient := chatclient.NewClient(cfg, registry.Payload())
 
 	db, err := database.Open(cfg.DatabasePath)
@@ -52,16 +50,8 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	if cfg.RouterWSURL != "" {
-		client := wsclient.New(cfg, agent)
-		if err := client.Run(ctx); err != nil {
-			logging.Log.Fatal("ws client error", "err", err)
-		}
-		return
-	}
-
-	gw := gateway.New(cfg, agent, ctxmgr, status, chatClient)
-	if err := gw.Run(ctx); err != nil {
-		logging.Log.Fatal("gateway error", "err", err)
+	client := wsclient.New(cfg, agent)
+	if err := client.Run(ctx); err != nil {
+		logging.Log.Fatal("ws client error", "err", err)
 	}
 }

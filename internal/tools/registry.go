@@ -3,17 +3,12 @@ package tools
 import (
 	"context"
 	"fmt"
-	"os"
 
 	"github.com/ashishk1331/seline-agent/internal/config"
 	"github.com/ashishk1331/seline-agent/internal/logging"
 )
 
 const defaultMaxChars = 1000
-
-type StatusUpdater interface {
-	Update(ctx context.Context, message string) error
-}
 
 type ToolFunc func(ctx context.Context, args map[string]any) (string, error)
 
@@ -24,25 +19,22 @@ type Param struct {
 }
 
 type Tool struct {
-	Name          string
-	Description   string
-	Params        []Param
-	Handler       ToolFunc
-	MaxChars      int
-	StatusMessage string
+	Name        string
+	Description string
+	Params      []Param
+	Handler     ToolFunc
+	MaxChars    int
 }
 
 type Registry struct {
 	cfg     *config.Config
-	status  StatusUpdater
 	byName  map[string]Tool
 	payload []map[string]any
 }
 
-func NewRegistry(cfg *config.Config, status StatusUpdater) *Registry {
+func NewRegistry(cfg *config.Config) *Registry {
 	r := &Registry{
 		cfg:    cfg,
-		status: status,
 		byName: make(map[string]Tool),
 	}
 	r.registerDefaults()
@@ -102,10 +94,6 @@ func (r *Registry) Call(ctx context.Context, name string, args map[string]any) s
 		return fmt.Sprintf("Error: unknown tool %q", name)
 	}
 
-	if tool.StatusMessage != "" && r.status != nil {
-		_ = r.status.Update(ctx, expandArgs(tool.StatusMessage, args))
-	}
-
 	result, err := tool.Handler(ctx, args)
 	if err != nil {
 		logging.Log.Error("tool failed", "name", name, "err", err)
@@ -116,15 +104,6 @@ func (r *Registry) Call(ctx context.Context, name string, args map[string]any) s
 		result = result[:tool.MaxChars] + "... [truncated]"
 	}
 	return result
-}
-
-func expandArgs(tmpl string, args map[string]any) string {
-	return os.Expand(tmpl, func(key string) string {
-		if v, ok := args[key]; ok {
-			return fmt.Sprintf("%v", v)
-		}
-		return "$" + key
-	})
 }
 
 func argString(args map[string]any, key string) string {

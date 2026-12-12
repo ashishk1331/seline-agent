@@ -8,11 +8,10 @@ import (
 
 func (r *Registry) registerFiles() {
 	r.Register(Tool{
-		Name:          "read_file",
-		Description:   "Read the contents of a file.",
-		Params:        []Param{{Name: "path", Type: "string", Description: "The path to the file."}},
-		StatusMessage: "Reading $path",
-		Handler:       readFile,
+		Name:        "read_file",
+		Description: "Read the contents of a file.",
+		Params:      []Param{{Name: "path", Type: "string", Description: "The path to the file."}},
+		Handler:     readFile,
 	})
 
 	r.Register(Tool{
@@ -22,8 +21,7 @@ func (r *Registry) registerFiles() {
 			{Name: "path", Type: "string", Description: "The path to the file."},
 			{Name: "content", Type: "string", Description: "The content to write to the file."},
 		},
-		StatusMessage: "Writing $path",
-		Handler:       writeFile,
+		Handler: writeFile,
 	})
 }
 

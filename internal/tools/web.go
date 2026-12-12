@@ -38,21 +38,19 @@ type fetchResponse struct {
 
 func (r *Registry) registerWeb() {
 	r.Register(Tool{
-		Name:          "web_search",
-		Description:   "Search the web. Use this to find information or discover URLs.",
-		Params:        []Param{{Name: "query", Type: "string", Description: "The search query."}},
-		MaxChars:      -1,
-		StatusMessage: `Searching for "$query"`,
-		Handler:       r.webSearch,
+		Name:        "web_search",
+		Description: "Search the web. Use this to find information or discover URLs.",
+		Params:      []Param{{Name: "query", Type: "string", Description: "The search query."}},
+		MaxChars:    -1,
+		Handler:     r.webSearch,
 	})
 
 	r.Register(Tool{
-		Name:          "web_fetch",
-		Description:   "Fetch the full content of a URL as markdown. Use this when you already have a URL.",
-		Params:        []Param{{Name: "url", Type: "string", Description: "The URL to fetch."}},
-		MaxChars:      8000,
-		StatusMessage: "Fetching $url",
-		Handler:       r.webFetch,
+		Name:        "web_fetch",
+		Description: "Fetch the full content of a URL as markdown. Use this when you already have a URL.",
+		Params:      []Param{{Name: "url", Type: "string", Description: "The URL to fetch."}},
+		MaxChars:    8000,
+		Handler:     r.webFetch,
 	})
 }
 

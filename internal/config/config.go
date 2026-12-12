@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -15,18 +14,9 @@ import (
 	"github.com/charmbracelet/lipgloss/table"
 )
 
-var allowlistPattern = regexp.MustCompile(
-	`^(@[a-zA-Z][a-zA-Z0-9_]{4,31})(,@[a-zA-Z][a-zA-Z0-9_]{4,31})*$`,
-)
-
-const DefaultRouterWSURL = "wss://seline-server:9091/ws/agent"
-
 type Config struct {
-	AIGatewayURL             string
-	AIGatewayToken           string
-	TelegramBotToken         string
-	TelegramAllowlist        string
-	TelegramAllowlistCleaned []string
+	AIGatewayURL   string
+	AIGatewayToken string
 
 	MaxTokens               int
 	MaxContextTokens        int
@@ -58,37 +48,12 @@ func Load() (*Config, error) {
 	c := &Config{}
 
 	var err error
-	c.RouterWSURL = os.Getenv("ROUTER_WS_URL")
+	if c.RouterWSURL, err = required("ROUTER_WS_URL", ""); err != nil {
+		return nil, err
+	}
 	c.RouterWSCertFile = os.Getenv("ROUTER_WS_CERT_FILE")
 	c.RouterWSKeyFile = os.Getenv("ROUTER_WS_KEY_FILE")
 	c.RouterWSCAFile = os.Getenv("ROUTER_WS_CA_FILE")
-
-	if c.RouterWSURL == "" && os.Getenv("TELEGRAM_BOT_TOKEN") == "" {
-		c.RouterWSURL = DefaultRouterWSURL
-	}
-
-	if c.RouterWSURL == "" {
-		if c.TelegramBotToken, err = required("TELEGRAM_BOT_TOKEN", ""); err != nil {
-			return nil, err
-		}
-		if c.TelegramAllowlist, err = required(
-			"TELEGRAM_ALLOWLIST",
-			"Add comma-separated Telegram usernames to allow access to Seline. Example: @john_doe,@jane_doe",
-		); err != nil {
-			return nil, err
-		}
-		if c.TelegramAllowlistCleaned, err = sanitizeAllowlist(c.TelegramAllowlist); err != nil {
-			return nil, err
-		}
-	} else {
-		c.TelegramAllowlist = os.Getenv("TELEGRAM_ALLOWLIST")
-		c.TelegramBotToken = os.Getenv("TELEGRAM_BOT_TOKEN")
-		if c.TelegramAllowlist != "" {
-			if c.TelegramAllowlistCleaned, err = sanitizeAllowlist(c.TelegramAllowlist); err != nil {
-				return nil, err
-			}
-		}
-	}
 
 	if c.AIGatewayURL, err = required("AI_GATEWAY_URL", ""); err != nil {
 		return nil, err
@@ -160,7 +125,6 @@ func (c *Config) Print() {
 		Row("Workspace Dir", c.WorkspaceDir).
 		Row("Compaction Threshold", pct).
 		Row("Message Delay", delay).
-		Row("Telegram Allowlist", strings.Join(c.TelegramAllowlistCleaned, ", ")).
 		Row("Date", c.Date).
 		Row("Time", c.Time).
 		Row("Platform", c.Platform).
@@ -180,16 +144,6 @@ func required(key, message string) (string, error) {
 		return "", fmt.Errorf("environment variable %q is required but not set", key)
 	}
 	return v, nil
-}
-
-func sanitizeAllowlist(allowlist string) ([]string, error) {
-	cleaned := strings.ReplaceAll(strings.TrimSpace(allowlist), " ", "")
-	if !allowlistPattern.MatchString(cleaned) {
-		return nil, fmt.Errorf(
-			"invalid TELEGRAM_ALLOWLIST format. Expected: @john_doe,@jane_doe. Got: %s", cleaned,
-		)
-	}
-	return strings.Split(cleaned, ","), nil
 }
 
 func getenvInt(key string, def int) int {

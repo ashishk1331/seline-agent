@@ -1,4 +1,4 @@
-package gateway
+package wsclient
 
 import (
 	"context"
@@ -6,12 +6,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/go-telegram/bot/models"
-
 	"github.com/ashishk1331/seline-agent/internal/config"
 )
 
-type ProcessFunc func(ctx context.Context, update *models.Update, text string)
+type ProcessFunc func(ctx context.Context, text string)
 
 type Debouncer struct {
 	delay    time.Duration
@@ -35,12 +33,12 @@ func NewDebouncer(cfg *config.Config, parent context.Context) *Debouncer {
 	}
 }
 
-func (d *Debouncer) Add(update *models.Update, processor ProcessFunc) {
+func (d *Debouncer) Add(text string, processor ProcessFunc) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 
-	if update.Message != nil && update.Message.Text != "" {
-		d.texts = append(d.texts, update.Message.Text)
+	if text != "" {
+		d.texts = append(d.texts, text)
 	}
 
 	if d.cancel != nil {
@@ -50,7 +48,7 @@ func (d *Debouncer) Add(update *models.Update, processor ProcessFunc) {
 
 	ctx, cancel := context.WithCancel(d.parent)
 	d.cancel = cancel
-	go d.dispatch(ctx, update, processor)
+	go d.dispatch(ctx, processor)
 }
 
 func (d *Debouncer) calculateDelay() time.Duration {
@@ -63,7 +61,7 @@ func (d *Debouncer) calculateDelay() time.Duration {
 	return delay
 }
 
-func (d *Debouncer) dispatch(ctx context.Context, update *models.Update, processor ProcessFunc) {
+func (d *Debouncer) dispatch(ctx context.Context, processor ProcessFunc) {
 	select {
 	case <-ctx.Done():
 		return
@@ -71,11 +69,18 @@ func (d *Debouncer) dispatch(ctx context.Context, update *models.Update, process
 	}
 
 	d.mu.Lock()
+	if ctx.Err() != nil {
+		d.mu.Unlock()
+		return
+	}
 	combined := strings.Join(d.texts, "\n")
 	d.texts = nil
 	d.counter = 0
 	d.cancel = nil
 	d.mu.Unlock()
 
-	processor(ctx, update, combined)
+	if combined == "" {
+		return
+	}
+	processor(ctx, combined)
 }

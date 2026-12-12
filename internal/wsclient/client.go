@@ -25,8 +25,9 @@ type Client struct {
 	cfg   *config.Config
 	agent *llm.Agent
 
-	mu   sync.Mutex
-	conn *websocket.Conn
+	mu       sync.Mutex
+	conn     *websocket.Conn
+	handleMu sync.Mutex
 }
 
 func New(cfg *config.Config, agent *llm.Agent) *Client {
@@ -92,6 +93,8 @@ func (c *Client) serve(ctx context.Context) error {
 
 	logging.Log.Info("connected to router ws", "url", c.cfg.RouterWSURL)
 
+	debouncer := NewDebouncer(c.cfg, ctx)
+
 	msgs := make(chan string, 16)
 	readErr := make(chan error, 1)
 	go func() {
@@ -121,12 +124,17 @@ func (c *Client) serve(ctx context.Context) error {
 			if !ok {
 				return <-readErr
 			}
-			c.handle(ctx, text)
+			debouncer.Add(text, func(dispatchCtx context.Context, combined string) {
+				c.handle(dispatchCtx, combined)
+			})
 		}
 	}
 }
 
 func (c *Client) handle(ctx context.Context, text string) {
+	c.handleMu.Lock()
+	defer c.handleMu.Unlock()
+
 	reply, err := c.agent.Complete(ctx, &text)
 	if err != nil {
 		logging.Log.Error("agent completion failed", "err", err)
