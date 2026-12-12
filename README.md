@@ -8,9 +8,9 @@ A personal AI agent that lives in your Telegram. Seline is context-aware, tool-c
 
 - **Conversational AI** — multi-turn context with automatic compaction when the context window fills up
 - **Tool calling** — web search, URL fetching, file read/write, and shell commands
-- **Persistent sessions** — conversations are saved across restarts (JSONL per session)
+- **Persistent sessions** — conversations are saved across restarts (JSONL per session + workspace DB)
 - **Telegram-native UX** — live status bubble, markdown responses, debounced input
-- **Provider-agnostic** — OpenRouter / Sarvam / NVIDIA / Cerebras behind one config switch
+- **Gateway-backed inference** — all completions go through the Seline AI gateway; the agent holds no provider keys
 - **Concurrent & graceful** — Go goroutines end-to-end, graceful shutdown on SIGINT/SIGTERM
 
 ---
@@ -20,7 +20,7 @@ A personal AI agent that lives in your Telegram. Seline is context-aware, tool-c
 - Go 1.25+
 - Docker (optional, for containerized deployment)
 - A Telegram bot token from [@BotFather](https://t.me/BotFather)
-- An API key for your chosen provider (OpenRouter / Sarvam / NVIDIA / Cerebras)
+- A running Seline AI gateway and a per-user gateway token (`AI_GATEWAY_URL` + `AI_GATEWAY_TOKEN`, minted by seline-server)
 - A TinyFish API key for web search/fetch
 
 ---
@@ -110,13 +110,14 @@ seline-agent/
 │   ├── constants/          # TinyFish headers, thinking phrases
 │   ├── prompts/            # system/compaction prompts (go:embed *.md)
 │   ├── types/              # shared Message / Usage / CompletionResponse
-│   ├── humanid/            # human-readable session IDs
 │   ├── tools/              # tool registry + web/file/shell tools
-│   ├── provider/           # LLM resolver (HTTP client + payload)
-│   ├── contextmgr/         # ContextManager + Session + compaction
+│   ├── chatclient/         # AI gateway chat-completions client (HTTP + payload)
+│   ├── database/           # workspace DB (sessions, messages)
+│   ├── models/             # DB models (session, message, trace)
+│   ├── contextmgr/         # ContextManager + persistent Session + compaction
 │   ├── llm/                # recursive tool-calling agent loop
 │   └── gateway/            # Telegram bot, debounce, status, errors, rich messages
-├── workspace/              # sessions (gitignored, runtime)
+├── workspace/              # sessions + agent.db (gitignored, runtime)
 ├── .env.sample
 ├── go.mod
 └── Dockerfile
@@ -137,13 +138,11 @@ seline-agent/
 
 | Variable | Description | Default |
 |---|---|---|
-| `AI_PROVIDER` | `OPENROUTER` \| `SARVAM` \| `NVIDIA` \| `CEREBRAS` | required |
-| `<PROVIDER>_API_KEY` | API key for the chosen provider | required |
+| `AI_GATEWAY_URL` | AI gateway chat-completions endpoint | required |
+| `AI_GATEWAY_TOKEN` | Per-user gateway token (bearer) | required |
 | `TINYFISH_API_KEY` | TinyFish API key (web search/fetch) | required |
 | `TELEGRAM_BOT_TOKEN` | Bot token from BotFather | required |
 | `TELEGRAM_ALLOWLIST` | Comma-separated `@usernames` allowed to use the bot | required |
-| `<PROVIDER>_URL` | Override the provider chat-completions URL | provider default |
-| `MODEL_NAME` | Primary LLM model | `z-ai/glm-4.5-air:free` |
 | `MAX_TOKENS` | Max completion tokens | `1000` |
 | `MAX_CONTEXT_TOKENS` | Context window size | `131000` |
 | `TEMPERATURE` | Model temperature | `0.7` |
@@ -155,4 +154,4 @@ seline-agent/
 | `MESSAGE_DEBOUNCE_DELAY` | Base debounce delay (seconds) | `1.0` |
 | `MESSAGE_DEBOUNCE_JITTER` | Per-message delay step (seconds) | `0.3` |
 | `MESSAGE_DEBOUNCE_MAX_DELAY` | Max debounce delay (seconds) | `2.0` |
-| `WORKSPACE_DIR` | Base path for sessions (`.workspace` is appended) | `$HOME` |
+| `WORKSPACE_DIR` | Base path for sessions and the workspace DB (`.workspace` is appended) | `$HOME` |

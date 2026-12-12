@@ -1,7 +1,4 @@
-// Package provider implements the LLM resolver: the HTTP client that talks to
-// the OpenAI-compatible chat-completions endpoint. Go port of
-// provider/resolver.py.
-package provider
+package chatclient
 
 import (
 	"bytes"
@@ -18,31 +15,26 @@ import (
 	"github.com/ashishk1331/seline-agent/internal/types"
 )
 
-// HTTPStatusError is returned when the provider responds with a non-2xx status.
-// It lets the gateway classify rate-limit / HTTP errors (error.py).
+const DefaultModelAlias = "seline/default"
+
 type HTTPStatusError struct {
 	Code int
 	Body string
 }
 
 func (e *HTTPStatusError) Error() string {
-	return fmt.Sprintf("provider returned status %d", e.Code)
+	return fmt.Sprintf("gateway returned status %d", e.Code)
 }
 
-// LLMResolver wraps the HTTP client to the provider.
-type LLMResolver struct {
+type Client struct {
 	cfg    *config.Config
 	url    string
-	apiKey string
+	token  string
 	tools  []map[string]any
 	client *http.Client
 }
 
-// NewResolver builds a resolver. toolsPayload is the registry's provider schema,
-// injected to avoid importing the tools package (and a cycle).
-func NewResolver(cfg *config.Config, toolsPayload []map[string]any) *LLMResolver {
-	// Timeouts mirror httpx: connect=10s, read(response header)=60s, plus an
-	// overall per-request deadline applied via context in Resolve.
+func NewClient(cfg *config.Config, toolsPayload []map[string]any) *Client {
 	transport := &http.Transport{
 		DialContext: (&net.Dialer{
 			Timeout: 10 * time.Second,
@@ -51,19 +43,18 @@ func NewResolver(cfg *config.Config, toolsPayload []map[string]any) *LLMResolver
 		TLSHandshakeTimeout:   10 * time.Second,
 		IdleConnTimeout:       90 * time.Second,
 	}
-	return &LLMResolver{
+	return &Client{
 		cfg:    cfg,
-		url:    cfg.AIProviderLLMURL,
-		apiKey: cfg.AIProviderAPIKey,
+		url:    cfg.AIGatewayURL,
+		token:  cfg.AIGatewayToken,
 		tools:  toolsPayload,
 		client: &http.Client{Transport: transport},
 	}
 }
 
-// payload builds the chat-completions request body.
-func (r *LLMResolver) payload(messages []types.Message) map[string]any {
+func (r *Client) payload(messages []types.Message) map[string]any {
 	return map[string]any{
-		"model":       r.cfg.ModelName,
+		"model":       DefaultModelAlias,
 		"max_tokens":  r.cfg.MaxTokens,
 		"temperature": r.cfg.Temperature,
 		"messages":    messages,
@@ -71,15 +62,12 @@ func (r *LLMResolver) payload(messages []types.Message) map[string]any {
 	}
 }
 
-// Resolve posts the messages and returns the decoded completion. On a non-200
-// response it returns (nil, *HTTPStatusError); on success (resp, nil).
-func (r *LLMResolver) Resolve(ctx context.Context, messages []types.Message) (*types.CompletionResponse, error) {
+func (r *Client) Complete(ctx context.Context, messages []types.Message) (*types.CompletionResponse, error) {
 	body, err := json.Marshal(r.payload(messages))
 	if err != nil {
 		return nil, err
 	}
 
-	// Overall per-request deadline (read budget).
 	rctx, cancel := context.WithTimeout(ctx, 70*time.Second)
 	defer cancel()
 
@@ -87,7 +75,7 @@ func (r *LLMResolver) Resolve(ctx context.Context, messages []types.Message) (*t
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("Authorization", "Bearer "+r.apiKey)
+	req.Header.Set("Authorization", "Bearer "+r.token)
 	req.Header.Set("Content-Type", "application/json")
 
 	resp, err := r.client.Do(req)
@@ -109,7 +97,6 @@ func (r *LLMResolver) Resolve(ctx context.Context, messages []types.Message) (*t
 	return &data, nil
 }
 
-// Close releases idle connections.
-func (r *LLMResolver) Close() {
+func (r *Client) Close() {
 	r.client.CloseIdleConnections()
 }

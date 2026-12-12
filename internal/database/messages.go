@@ -31,8 +31,6 @@ func (repo *MessageRepository) Insert(ctx context.Context, m models.Message) err
 	return err
 }
 
-// LastN returns the session's n most recent messages, oldest first. IDs are
-// ULIDs, so they break ties between messages created in the same millisecond.
 func (repo *MessageRepository) LastN(ctx context.Context, sessionID string, n int) ([]models.Message, error) {
 	rows, err := repo.conn.QueryContext(
 		ctx,

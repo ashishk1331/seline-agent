@@ -9,11 +9,10 @@ import (
 	"github.com/go-telegram/bot"
 	"github.com/go-telegram/bot/models"
 
+	"github.com/ashishk1331/seline-agent/internal/chatclient"
 	"github.com/ashishk1331/seline-agent/internal/logging"
-	"github.com/ashishk1331/seline-agent/internal/provider"
 )
 
-// notify replies to the user with an error message. Port of error.py::_notify.
 func (g *Gateway) notify(ctx context.Context, update *models.Update, message string) {
 	if update.Message == nil {
 		return
@@ -26,18 +25,16 @@ func (g *Gateway) notify(ctx context.Context, update *models.Update, message str
 	}
 }
 
-// handleError classifies an error and notifies the user. Port of
-// error.py::handle_error, adapted to Go error types.
 func (g *Gateway) handleError(ctx context.Context, update *models.Update, err error) {
-	var httpErr *provider.HTTPStatusError
+	var httpErr *chatclient.HTTPStatusError
 	switch {
 	case errors.As(err, &httpErr) && httpErr.Code == 429:
-		logging.Log.Warn("Rate limited by provider")
+		logging.Log.Warn("Rate limited by gateway")
 		g.notify(ctx, update, "Rate limited. Wait a moment and try again.")
 
 	case errors.As(err, &httpErr):
-		logging.Log.Error("HTTP error from provider", "status", httpErr.Code)
-		g.notify(ctx, update, fmt.Sprintf("Provider returned an error (%d).", httpErr.Code))
+		logging.Log.Error("HTTP error from gateway", "status", httpErr.Code)
+		g.notify(ctx, update, fmt.Sprintf("Gateway returned an error (%d).", httpErr.Code))
 
 	case isTimeout(err):
 		logging.Log.Error("LLM timeout", "err", err)

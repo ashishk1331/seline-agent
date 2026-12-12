@@ -12,14 +12,6 @@ import (
 	"strings"
 )
 
-// Migrations live in migrations/ as NNNN_description.sql. Each file runs once,
-// in order of NNNN, and the highest applied number is stored in SQLite's
-// PRAGMA user_version. To change the schema, add a new file with the next
-// number; never edit a file that has already shipped.
-//
-// Statements are split on ";", so a migration must not contain a semicolon
-// inside a statement (e.g. in a trigger body or a string literal).
-//
 //go:embed migrations/*.sql
 var migrationFiles embed.FS
 
@@ -89,8 +81,6 @@ func migrate(ctx context.Context, conn *sql.DB) error {
 	return nil
 }
 
-// apply runs one migration and bumps user_version in the same transaction, so
-// a failure leaves the database at the previous version.
 func apply(ctx context.Context, conn *sql.DB, m migration) error {
 	tx, err := conn.BeginTx(ctx, nil)
 	if err != nil {
@@ -108,7 +98,6 @@ func apply(ctx context.Context, conn *sql.DB, m migration) error {
 		}
 	}
 
-	// PRAGMA does not accept bound parameters; version is a parsed int.
 	if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", m.version)); err != nil {
 		return fmt.Errorf("migration %s: setting version: %w", m.name, err)
 	}

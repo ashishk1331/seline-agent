@@ -7,26 +7,22 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/ashishk1331/seline-agent/internal/chatclient"
 	"github.com/ashishk1331/seline-agent/internal/config"
 	"github.com/ashishk1331/seline-agent/internal/database"
 	"github.com/ashishk1331/seline-agent/internal/logging"
 	"github.com/ashishk1331/seline-agent/internal/models"
 	"github.com/ashishk1331/seline-agent/internal/prompts"
-	"github.com/ashishk1331/seline-agent/internal/provider"
 	"github.com/ashishk1331/seline-agent/internal/types"
 )
 
-// ContextManager owns the conversation context, token accounting and
-// compaction. It embeds Session for persistence. A mutex guards all mutable
-// state because the Telegram library dispatches handlers concurrently (Python
-// relied on its single-threaded event loop and needed no lock).
 type ContextManager struct {
 	*Session
 
-	cfg      *config.Config
-	prompts  *prompts.PromptBase
-	resolver *provider.LLMResolver
-	repos    *database.Repositories
+	cfg     *config.Config
+	prompts *prompts.PromptBase
+	client  *chatclient.Client
+	repos   *database.Repositories
 
 	mu                sync.Mutex
 	context           []types.Message
@@ -35,8 +31,7 @@ type ContextManager struct {
 	currentTokens     int
 }
 
-// New constructs a ContextManager, loading any persisted session.
-func New(cfg *config.Config, p *prompts.PromptBase, resolver *provider.LLMResolver, repos *database.Repositories) (*ContextManager, error) {
+func New(cfg *config.Config, p *prompts.PromptBase, client *chatclient.Client, repos *database.Repositories) (*ContextManager, error) {
 	session, err := NewSession(cfg, "")
 	if err != nil {
 		return nil, err
@@ -52,11 +47,11 @@ func New(cfg *config.Config, p *prompts.PromptBase, resolver *provider.LLMResolv
 	}
 
 	c := &ContextManager{
-		Session:  session,
-		cfg:      cfg,
-		prompts:  p,
-		resolver: resolver,
-		repos:    repos,
+		Session: session,
+		cfg:     cfg,
+		prompts: p,
+		client:  client,
+		repos:   repos,
 		context: append(
 			[]types.Message{{Role: "system", Content: p.GetSystemPrompt()}},
 			loaded...,
@@ -70,13 +65,6 @@ func New(cfg *config.Config, p *prompts.PromptBase, resolver *provider.LLMResolv
 	return c, nil
 }
 
-// Append adds a message to the context and persists it. When usage is provided
-// the token count is updated and compaction may be triggered.
-//
-// Persistence order differs slightly from the Python original: the message is
-// written to the session file before compaction runs. This avoids a latent
-// Python bug where a compaction-triggering message was written twice (once by
-// the compaction rewrite, once by the trailing append).
 func (c *ContextManager) Append(ctx context.Context, msg types.Message, usage *types.Usage) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -86,7 +74,6 @@ func (c *ContextManager) Append(ctx context.Context, msg types.Message, usage *t
 		logging.Log.Error("failed to persist message", "err", err)
 	}
 
-	// User and tool messages carry no usage; record zero tokens for them.
 	var tokenIn, tokenOut, tokenTotal int
 	if usage != nil {
 		tokenIn, tokenOut, tokenTotal = usage.PromptTokens, usage.CompletionTokens, usage.TotalTokens
@@ -108,8 +95,6 @@ func (c *ContextManager) Append(ctx context.Context, msg types.Message, usage *t
 	}
 }
 
-// GetContext returns a copy of the current context slice (safe to iterate while
-// other goroutines mutate the manager).
 func (c *ContextManager) GetContext() []types.Message {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -118,7 +103,6 @@ func (c *ContextManager) GetContext() []types.Message {
 	return out
 }
 
-// GetConsumption returns the current token-usage snapshot.
 func (c *ContextManager) GetConsumption() Consumption {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -142,14 +126,12 @@ func (c *ContextManager) consumptionLocked() Consumption {
 	}
 }
 
-// Checkpoint returns the current context length (for rollback on cancellation).
 func (c *ContextManager) Checkpoint() int {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return len(c.context)
 }
 
-// Rollback truncates the context back to a checkpoint and rewrites the session.
 func (c *ContextManager) Rollback(checkpoint int) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -161,8 +143,6 @@ func (c *ContextManager) Rollback(checkpoint int) {
 	}
 }
 
-// detectAndCompactLocked runs sliding-window compaction if the token threshold
-// is exceeded. Caller must hold the mutex.
 func (c *ContextManager) detectAndCompactLocked(ctx context.Context) {
 	if float64(c.currentTokens) < float64(c.maxTokens)*c.cfg.CompactionThreshold {
 		return
@@ -211,9 +191,8 @@ func (c *ContextManager) detectAndCompactLocked(ctx context.Context) {
 	logging.Log.Info("[CONTEXT] Compaction completed.", "before", prevTokens, "after", c.currentTokens)
 }
 
-// compaction asks the model to summarize. Returns the summary, usage and error.
 func (c *ContextManager) compaction(ctx context.Context, messages []types.Message) (string, *types.Usage, error) {
-	data, err := c.resolver.Resolve(ctx, messages)
+	data, err := c.client.Complete(ctx, messages)
 	if err != nil || data == nil {
 		logging.Log.Error("No response from API during compaction.", "err", err)
 		return "", nil, err
@@ -224,7 +203,6 @@ func (c *ContextManager) compaction(ctx context.Context, messages []types.Messag
 	return contentToString(data.Choices[0].Message.Content), &data.Usage, nil
 }
 
-// messagesIron flattens messages into a "[role] content" transcript.
 func (c *ContextManager) messagesIron(messages []types.Message) string {
 	lines := make([]string, 0, len(messages))
 	for _, m := range messages {
@@ -233,7 +211,6 @@ func (c *ContextManager) messagesIron(messages []types.Message) string {
 	return strings.Join(lines, "\n")
 }
 
-// inWords renders a token count compactly: 1.2M / 3.4K / 567.
 func inWords(n int) string {
 	switch {
 	case n >= 1_000_000:
@@ -245,8 +222,6 @@ func inWords(n int) string {
 	}
 }
 
-// contentToString normalizes a message content (string or list of parts) into a
-// plain string, mirroring the Python list-content handling in messages_iron.
 func contentToString(content any) string {
 	switch v := content.(type) {
 	case nil:

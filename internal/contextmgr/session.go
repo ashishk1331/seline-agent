@@ -1,5 +1,3 @@
-// Package contextmgr manages the conversation context and its on-disk session.
-// Go port of the context/ package (session.py + __init__.py).
 package contextmgr
 
 import (
@@ -14,8 +12,6 @@ import (
 	petname "github.com/dustinkirkland/golang-petname"
 )
 
-// Consumption is the token-usage snapshot persisted alongside a session.
-// JSON keys match the Python implementation for file compatibility.
 type Consumption struct {
 	CurrentTokens          int     `json:"current_tokens"`
 	CurrentTokensInWords   string  `json:"current_tokens_in_words"`
@@ -26,13 +22,11 @@ type Consumption struct {
 	PercentageUsed         float64 `json:"percentage_used"`
 }
 
-// Session handles persistence of messages and consumption to disk.
 type Session struct {
 	cfg       *config.Config
 	SessionID string
 }
 
-// NewSession resolves (or generates) a session ID and initializes its files.
 func NewSession(cfg *config.Config, sessionID string) (*Session, error) {
 	s := &Session{cfg: cfg}
 	if sessionID != "" {
@@ -158,7 +152,7 @@ func (s *Session) retrieveConsumption() Consumption {
 	if err != nil {
 		return c
 	}
-	_ = json.Unmarshal(b, &c) // empty/invalid -> zero value
+	_ = json.Unmarshal(b, &c)
 	return c
 }
 

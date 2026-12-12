@@ -11,56 +11,49 @@ import (
 	"github.com/go-telegram/bot"
 	"github.com/go-telegram/bot/models"
 
+	"github.com/ashishk1331/seline-agent/internal/chatclient"
 	"github.com/ashishk1331/seline-agent/internal/config"
 	"github.com/ashishk1331/seline-agent/internal/contextmgr"
 	"github.com/ashishk1331/seline-agent/internal/llm"
 	"github.com/ashishk1331/seline-agent/internal/logging"
-	"github.com/ashishk1331/seline-agent/internal/provider"
 )
 
-// command is a (name, description) pair for the bot command menu.
 type command struct{ name, description string }
 
-// commands are the registered bot commands. Port of agent.py::COMMANDS.
 var commands = []command{
 	{"start", "Start the bot"},
 	{"consumption", "Check token consumption"},
 }
 
-// Gateway owns the Telegram bot and routes updates to the agent.
 type Gateway struct {
-	cfg      *config.Config
-	agent    *llm.Agent
-	ctxmgr   *contextmgr.ContextManager
-	status   *Status
-	resolver *provider.LLMResolver
+	cfg    *config.Config
+	agent  *llm.Agent
+	ctxmgr *contextmgr.ContextManager
+	status *Status
+	client *chatclient.Client
 
 	bot        *bot.Bot
 	debouncer  *Debouncer
 	richClient *http.Client
 }
 
-// New constructs a Gateway.
 func New(
 	cfg *config.Config,
 	agent *llm.Agent,
 	ctxmgr *contextmgr.ContextManager,
 	status *Status,
-	resolver *provider.LLMResolver,
+	client *chatclient.Client,
 ) *Gateway {
 	return &Gateway{
 		cfg:        cfg,
 		agent:      agent,
 		ctxmgr:     ctxmgr,
 		status:     status,
-		resolver:   resolver,
+		client:     client,
 		richClient: &http.Client{Timeout: 30 * time.Second},
 	}
 }
 
-// Run creates the bot, registers handlers and starts long polling. It blocks
-// until ctx is cancelled, then closes the resolver. Port of telegram_loop +
-// post_init + post_shutdown.
 func (g *Gateway) Run(ctx context.Context) error {
 	g.debouncer = NewDebouncer(g.cfg, ctx)
 
@@ -80,14 +73,13 @@ func (g *Gateway) Run(ctx context.Context) error {
 	g.postInit(ctx)
 
 	logging.Log.Info("Seline is up.")
-	b.Start(ctx) // blocks until ctx is cancelled
+	b.Start(ctx)
 
-	g.resolver.Close()
-	logging.Log.Info("LLM resolver http client closed.")
+	g.client.Close()
+	logging.Log.Info("AI gateway http client closed.")
 	return nil
 }
 
-// postInit registers the command menu and prints the command table.
 func (g *Gateway) postInit(ctx context.Context) {
 	tgCommands := make([]models.BotCommand, 0, len(commands))
 	for _, c := range commands {
@@ -105,7 +97,6 @@ func (g *Gateway) postInit(ctx context.Context) {
 	fmt.Print(sb.String())
 }
 
-// isUserAllowed checks an @-prefixed username against the allowlist.
 func (g *Gateway) isUserAllowed(name string) bool {
 	for _, u := range g.cfg.TelegramAllowlistCleaned {
 		if u == name {
@@ -115,8 +106,6 @@ func (g *Gateway) isUserAllowed(name string) bool {
 	return false
 }
 
-// senderName returns the @-prefixed username (matching Python's user.name),
-// falling back to the first name when no username is set.
 func senderName(u *models.User) string {
 	if u == nil {
 		return ""
@@ -127,7 +116,6 @@ func senderName(u *models.User) string {
 	return u.FirstName
 }
 
-// startHandler handles /start.
 func (g *Gateway) startHandler(ctx context.Context, b *bot.Bot, update *models.Update) {
 	if update.Message == nil {
 		return
@@ -139,7 +127,6 @@ func (g *Gateway) startHandler(ctx context.Context, b *bot.Bot, update *models.U
 	})
 }
 
-// consumptionHandler handles /consumption.
 func (g *Gateway) consumptionHandler(ctx context.Context, b *bot.Bot, update *models.Update) {
 	if update.Message == nil {
 		return
@@ -156,13 +143,11 @@ func (g *Gateway) consumptionHandler(ctx context.Context, b *bot.Bot, update *mo
 	})
 }
 
-// handleMessage is the default handler for plain text messages. Port of
-// agent.py::handle_message.
 func (g *Gateway) handleMessage(ctx context.Context, b *bot.Bot, update *models.Update) {
 	if update.Message == nil || update.Message.Text == "" {
 		return
 	}
-	// Ignore commands (Python excludes them via filters.COMMAND).
+
 	if strings.HasPrefix(update.Message.Text, "/") {
 		return
 	}
@@ -184,15 +169,12 @@ func (g *Gateway) handleMessage(ctx context.Context, b *bot.Bot, update *models.
 	g.debouncer.Add(update, g.process)
 }
 
-// process runs the agent for a coalesced message batch. Port of agent.py::_process.
 func (g *Gateway) process(ctx context.Context, update *models.Update, text string) {
 	g.status.SetUpdate(update)
 	g.status.Start(ctx)
 
 	response, err := g.agent.Complete(ctx, &text)
 
-	// Cancellation: the debouncer cancelled this run (a newer message arrived,
-	// or shutdown). Clear the bubble and bail.
 	if errors.Is(err, context.Canceled) || ctx.Err() != nil {
 		g.status.Stop(ctx)
 		return
@@ -211,7 +193,7 @@ func (g *Gateway) process(ctx context.Context, update *models.Update, text strin
 
 	chatID := update.Message.Chat.ID
 	if result, rerr := g.sendRichMessage(ctx, chatID, response, 0); rerr != nil || result == nil {
-		// Fall back to a standard markdown message.
+
 		if _, serr := g.bot.SendMessage(ctx, &bot.SendMessageParams{
 			ChatID:    chatID,
 			Text:      response,

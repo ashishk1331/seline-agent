@@ -12,8 +12,6 @@ type SessionRepository struct {
 	conn *sql.DB
 }
 
-// Ensure creates the session row if it does not exist yet. chat_id is left
-// NULL until the agent is tied to a chat.
 func (repo *SessionRepository) Ensure(ctx context.Context, s models.Session) error {
 	var existing string
 	err := repo.conn.QueryRowContext(ctx, `SELECT id FROM sessions WHERE id = ?`, s.ID).Scan(&existing)
