@@ -1,3 +1,5 @@
+![Seline banner](banner.jpg)
+
 # Seline
 
 A personal AI agent that lives in your Telegram. Seline is context-aware, tool-capable, and built to feel like talking to a real person — not a chatbot.
