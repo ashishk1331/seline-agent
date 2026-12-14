@@ -3,6 +3,8 @@ package llm
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"strings"
 
 	"github.com/ashishk1331/seline-agent/internal/chatclient"
 	"github.com/ashishk1331/seline-agent/internal/config"
@@ -35,7 +37,7 @@ func (a *Agent) Complete(ctx context.Context, message *string) (string, error) {
 func (a *Agent) complete(ctx context.Context, message *string, maxToolCalls, checkpoint int) (string, error) {
 	if maxToolCalls <= 0 {
 		logging.Log.Error("Maximum tool call limit reached.")
-		return "", nil
+		return "", fmt.Errorf("maximum tool call limit reached")
 	}
 
 	if checkpoint < 0 {
@@ -60,11 +62,20 @@ func (a *Agent) complete(ctx context.Context, message *string, maxToolCalls, che
 	}
 	if data == nil || len(data.Choices) == 0 {
 		logging.Log.Error("No response from API.")
-		return "", nil
+		return "", fmt.Errorf("no response from API")
 	}
 
 	msg := data.Choices[0].Message
 	usage := data.Usage
+
+	if len(msg.ToolCalls) == 0 && strings.TrimSpace(contentToString(msg.Content)) == "" {
+		logging.Log.Warn("empty completion, retrying once", "finish_reason", data.Choices[0].FinishReason)
+		if retryData, rerr := a.client.Complete(ctx, a.ctxmgr.GetContext()); rerr == nil && retryData != nil && len(retryData.Choices) > 0 {
+			data = retryData
+			msg = data.Choices[0].Message
+			usage = data.Usage
+		}
+	}
 
 	if len(msg.ToolCalls) > 0 {
 
@@ -96,6 +107,9 @@ func (a *Agent) complete(ctx context.Context, message *string, maxToolCalls, che
 	}
 
 	content := contentToString(msg.Content)
+	if strings.TrimSpace(content) == "" {
+		return "", fmt.Errorf("empty completion from provider (finish_reason=%s)", data.Choices[0].FinishReason)
+	}
 	a.ctxmgr.Append(ctx, types.Message{Role: "assistant", Content: content}, &usage)
 	logging.Log.Info("Seline reply", "content", content)
 	return content, nil
