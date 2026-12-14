@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"os"
+	"path/filepath"
 )
 
 type DB struct {
@@ -11,6 +13,12 @@ type DB struct {
 }
 
 func Open(path string) (*DB, error) {
+	if dir := filepath.Dir(path); dir != "." {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return nil, fmt.Errorf("creating db dir: %w", err)
+		}
+	}
+
 	conn, err := sql.Open("turso", path)
 	if err != nil {
 		return nil, fmt.Errorf("opening db: %w", err)
