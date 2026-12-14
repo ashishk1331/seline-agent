@@ -13,10 +13,11 @@ const commandTimeout = 30 * time.Second
 
 func (r *Registry) registerShell() {
 	r.Register(Tool{
-		Name:        "run_command",
-		Description: "Run a shell command and return its output.",
-		Params:      []Param{{Name: "command", Type: "string", Description: "The shell command to run."}},
-		Handler:     runCommand,
+		Name:          "run_command",
+		Description:   "Run a shell command and return its output.",
+		Params:        []Param{{Name: "command", Type: "string", Description: "The shell command to run."}},
+		StatusMessage: "Running $command",
+		Handler:       runCommand,
 	})
 }
 

@@ -12,6 +12,7 @@ import (
 	"github.com/ashishk1331/seline-agent/internal/llm"
 	"github.com/ashishk1331/seline-agent/internal/logging"
 	"github.com/ashishk1331/seline-agent/internal/prompts"
+	"github.com/ashishk1331/seline-agent/internal/status"
 	"github.com/ashishk1331/seline-agent/internal/tools"
 	"github.com/ashishk1331/seline-agent/internal/wsclient"
 	"github.com/joho/godotenv"
@@ -29,7 +30,8 @@ func main() {
 	cfg.Print()
 
 	prompt := prompts.New(cfg)
-	registry := tools.NewRegistry(cfg)
+	st := status.New()
+	registry := tools.NewRegistry(cfg, st)
 	chatClient := chatclient.NewClient(cfg, registry.Payload())
 
 	db, err := database.Open(cfg.DatabasePath)
@@ -50,7 +52,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	client := wsclient.New(cfg, agent)
+	client := wsclient.New(cfg, agent, st)
 	if err := client.Run(ctx); err != nil {
 		logging.Log.Fatal("ws client error", "err", err)
 	}

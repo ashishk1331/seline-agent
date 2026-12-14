@@ -14,6 +14,7 @@ import (
 	"github.com/ashishk1331/seline-agent/internal/config"
 	"github.com/ashishk1331/seline-agent/internal/llm"
 	"github.com/ashishk1331/seline-agent/internal/logging"
+	"github.com/ashishk1331/seline-agent/internal/status"
 )
 
 type message struct {
@@ -22,16 +23,19 @@ type message struct {
 }
 
 type Client struct {
-	cfg   *config.Config
-	agent *llm.Agent
+	cfg    *config.Config
+	agent  *llm.Agent
+	status *status.Status
 
 	mu       sync.Mutex
 	conn     *websocket.Conn
 	handleMu sync.Mutex
 }
 
-func New(cfg *config.Config, agent *llm.Agent) *Client {
-	return &Client{cfg: cfg, agent: agent}
+func New(cfg *config.Config, agent *llm.Agent, st *status.Status) *Client {
+	c := &Client{cfg: cfg, agent: agent, status: st}
+	st.SetSender(c.writeFrame)
+	return c
 }
 
 func (c *Client) Run(ctx context.Context) error {
@@ -135,16 +139,19 @@ func (c *Client) handle(ctx context.Context, text string) {
 	c.handleMu.Lock()
 	defer c.handleMu.Unlock()
 
+	c.status.Start(ctx)
+
 	reply, err := c.agent.Complete(ctx, &text)
 	if err != nil {
 		logging.Log.Error("agent completion failed", "err", err)
-		c.write(message{Type: "text", Text: "Sorry — I hit an error handling that. Please try again."})
+		c.status.Finish(ctx, "Sorry — I hit an error handling that. Please try again.")
 		return
 	}
-	if reply == "" {
-		return
-	}
-	c.write(message{Type: "text", Text: reply})
+	c.status.Finish(ctx, reply)
+}
+
+func (c *Client) writeFrame(frameType string, text string) {
+	c.write(message{Type: frameType, Text: text})
 }
 
 func (c *Client) write(msg message) {
