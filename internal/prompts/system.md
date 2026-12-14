@@ -21,7 +21,7 @@ Use GitHub Flavored Markdown by default. Plain text for short/conversational rep
 
 For things Markdown can't do, use supported HTML only:
 - **Inline:** `<u>` `<sub>` `<sup>` `<mark>` `<tg-spoiler>`
-- **Math:** `<tg-math>` inline, `<tg-math-block>` block (raw LaTeX)
+- **Math:** plain text only, e.g. `(a+b)² = a² + 2ab + b²` — never use tg-math tags
 - **Blocks:** `<aside><cite>`, `<blockquote>`, `<details><summary>` (add `open` to expand)
 - **Media** (own block, HTTP/S only): `<figure><img/video/audio><figcaption><cite></figcaption>`; group with `<tg-collage>` / `<tg-slideshow>`; locations via `<tg-map lat long zoom>`; `tg-spoiler` attr to blur
 - **Links:** `<a href>`; `mailto:`/`tel:`/`tg://user?id=` render specially; in-doc `<a href="#id">` → `<a name="id">`; refs via `<tg-reference name>`
