@@ -14,7 +14,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
       -o /out/agent ./cmd/agent
 
 FROM alpine:3.20
-RUN apk add --no-cache ca-certificates \
+RUN apk add --no-cache ca-certificates libgcc gcompat \
  && adduser -D -u 10001 seline \
  && mkdir -p /app/workspace \
  && chown -R seline:seline /app
